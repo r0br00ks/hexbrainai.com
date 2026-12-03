@@ -47,7 +47,7 @@ export default function About() {
         <li>The <Link href="/cves">CVE library</Link> takes its checks from <a href="https://github.com/projectdiscovery/nuclei-templates" target="_blank" rel="noopener noreferrer">nuclei-templates</a> (MIT licence), its exploited-in-the-wild list from CISA, and its likelihood scores from EPSS. Headlines and basic facts for every other CVE come from <a href="https://cve.now" target="_blank" rel="noopener noreferrer">cve.now</a> (CC BY 4.0).</li>
         <li>The subdomains on program pages come from the <a href="https://chaos.projectdiscovery.io" target="_blank" rel="noopener noreferrer">Chaos</a> public bug bounty dataset by ProjectDiscovery. Not every host listed is in a program&apos;s scope.</li>
         <li>Where a program filed a report without a weakness, the class shown is our guess from the title, and the report page says so.</li>
-        <li>{n(g.withBody)} write-ups are stored so far; the rest load from HackerOne the first time someone opens them.</li>
+        <li>{n(g.withBody)} full write-ups are stored. {n(g.summaryOnly)} reports were disclosed with a summary only, {n(g.removed)} are no longer public on HackerOne{g.unfetched ? <>, and {n(g.unfetched)} load from HackerOne the first time someone opens them</> : null}.</li>
       </ul>
 
       <h2>Please use it responsibly</h2>

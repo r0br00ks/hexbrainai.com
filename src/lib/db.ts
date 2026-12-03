@@ -53,7 +53,7 @@ export type Graph = {
   stamp: number; // when this graph was built: the same number means the same data
   cveYears: GraphYear[]; cveRing: { id: string; name: string }[];
   surfaces: { program: string; total: number; branches: [name: string, domain: string, count: number][] }[]; // subdomains per program, already divided for drawing
-  total: number; withBody: number; programs: number; weaknessCount: number; totalBounty: number;
+  total: number; withBody: number; summaryOnly: number; removed: number; unfetched: number; programs: number; weaknessCount: number; totalBounty: number;
   classes: GraphClass[]; links: [string, string, number][]; topPrograms: GraphProgram[];
 };
 
@@ -132,7 +132,10 @@ export function getGraph(): Graph {
   const topPrograms = [...programs.entries()].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
     .map(([name, p]) => ({ name, count: p.count, bounty: p.bounty, logo: logos.get(name) ?? null, classes: [...p.classes.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6),
       byClass: [...p.sev.entries()].sort((a, b) => b[1].length - a[1].length) }));
-  const withBody = (d.prepare("SELECT COUNT(*) n FROM reports WHERE body IS NOT NULL").get() as { n: number }).n;
+  // A report disclosed with only a summary has no write-up on HackerOne at all, so it is counted apart from those not fetched yet.
+  const wr = d.prepare(`SELECT COALESCE(SUM(body IS NOT NULL),0) withBody, COALESCE(SUM(body IS NULL AND detail_status = 200),0) summaryOnly,
+    COALESCE(SUM(body IS NULL AND detail_status IN (404,410)),0) removed, COALESCE(SUM(body IS NULL AND detail_at IS NULL),0) unfetched FROM reports`).get() as { withBody: number; summaryOnly: number; removed: number; unfetched: number };
+  const { withBody, summaryOnly, removed, unfetched } = wr;
 
   const yearOf = new Map<number, GraphYear>();
   for (const r of d.prepare("SELECT year, month, band, COUNT(*) n FROM cve_map GROUP BY year, month, band ORDER BY year").all() as { year: number; month: number; band: number; n: number }[]) {
@@ -148,7 +151,7 @@ export function getGraph(): Graph {
     .flatMap((r) => { try { return r.program ? [{ program: r.program, total: r.total, branches: (JSON.parse(r.branches) as [string, string, number][]).slice(0, 12) }] : []; } catch { return []; } });
   const cveRing = d.prepare("SELECT id, name FROM cves WHERE kev = 1 AND template IS NOT NULL ORDER BY kev_added DESC, epss DESC LIMIT 26").all().map((r) => ({ ...r })) as { id: string; name: string }[];
   const graph: Graph = {
-    stamp: Date.now(), cveYears, cveRing, surfaces, total: rows.length, withBody, programs: programs.size, weaknessCount: weak.size, totalBounty, classes: list, links, topPrograms };
+    stamp: Date.now(), cveYears, cveRing, surfaces, total: rows.length, withBody, summaryOnly, removed, unfetched, programs: programs.size, weaknessCount: weak.size, totalBounty, classes: list, links, topPrograms };
   cached = { at: Date.now(), version, graph };
   dotsOf.clear();
   return graph;

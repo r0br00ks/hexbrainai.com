@@ -292,11 +292,22 @@ const TOPIC_CLASS = [[/xss|dom clobber|css injection|tabnabbing/i, "XSS"], [/ser
   [/traversal|file inclusion|zip slip/i, "TRAV"], [/account takeover|oauth|saml|json web token|brute force/i, "AUTH"], [/open redirect/i, "REDIR"], [/business logic|race condition/i, "LOGIC"],
   [/denial of service|regular expression/i, "DOS"], [/crlf|smuggling|xxe|ldap|xpath|graphql|parameter pollution|web sockets/i, "INJ"], [/randomness|type juggling/i, "CRYPTO"],
   [/cors|clickjacking|cache|reverse proxy|virtual hosts|source code management|management interface|dependency confusion|api key/i, "CONF"]];
+// Brings a shallow clone of a source to the newest commit. A plain `git pull --depth 1` refuses once the history has
+// moved ("divergent branches"), which kept nuclei-templates at its first copy for weeks. The copy is only read, so
+// fetching the tip and resetting to it is safe.
+function updateClone(dir) {
+  try {
+    execFileSync("git", ["-C", dir, "fetch", "-q", "--depth", "1", "origin", "HEAD"], { stdio: "ignore" });
+    execFileSync("git", ["-C", dir, "reset", "-q", "--hard", "FETCH_HEAD"], { stdio: "ignore" });
+    console.log(`${dir.split("/").pop()} at ${execFileSync("git", ["-C", dir, "log", "-1", "--format=%h %cI"], { encoding: "utf8" }).trim()}`);
+    return true;
+  } catch { return false; }
+}
 function walk(dir) { return readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? walk(p) : [p]; }); }
 function importPayloads(src) {
   const dir = src || join(root, "data", "sources", "PayloadsAllTheThings");
   if (!existsSync(dir)) { mkdirSync(dirname(dir), { recursive: true }); execFileSync("git", ["clone", "--depth", "1", PATT + ".git", dir], { stdio: "inherit" }); }
-  else try { execFileSync("git", ["-C", dir, "pull", "-q", "--depth", "1"], { stdio: "ignore" }); } catch { console.log("Could not update PayloadsAllTheThings; using the copy on disk."); }
+  else if (!updateClone(dir)) console.log("Could not update PayloadsAllTheThings; using the copy on disk.");
   const ins = db.prepare("INSERT INTO techniques (source, topic, class_id, path, text, url) VALUES ('PayloadsAllTheThings',?,?,?,?,?)");
   let n = 0; const topics = new Set();
   db.exec("BEGIN; DELETE FROM techniques WHERE source = 'PayloadsAllTheThings';");
@@ -362,7 +373,7 @@ function describeCheck(doc) {
 async function importCves(src) {
   const dir = src || join(root, "data", "sources", "nuclei-templates");
   if (!existsSync(dir)) { mkdirSync(dirname(dir), { recursive: true }); execFileSync("git", ["clone", "--depth", "1", NUCLEI + ".git", dir], { stdio: "inherit" }); }
-  else try { execFileSync("git", ["-C", dir, "pull", "-q", "--depth", "1"], { stdio: "ignore" }); } catch { console.log("Could not update the templates; using the copy on disk."); }
+  else if (!updateClone(dir)) console.log("Could not update the templates; using the copy on disk.");
   const ins = db.prepare(`INSERT OR REPLACE INTO cves (id,name,severity,description,impact,remediation,vendor,product,cpe,cvss,cwe,tags,verified,protocol,refs,template_path,template,check_summary)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   let n = 0, bad = 0;
@@ -406,6 +417,8 @@ async function importCves(src) {
     if (have.has(id)) { score.run(Number(e), Number(p), id); scored++; }
   }
   for (const id of have) if (!every.has(id)) every.set(id, null);
+  // CVEs published since the last EPSS list have no score yet; cve.now already has them, so they go on the map unscored.
+  for (const { id } of db.prepare("SELECT id FROM cve_info").all()) if (/^CVE-\d{4}-\d+$/.test(id) && !every.has(id)) every.set(id, null);
   // Each goes into a band of its year: exploited, has a ready check, likely (10%+), possible (1 to 10%), unlikely.
   const state = new Map(db.prepare("SELECT id, kev, (template IS NOT NULL) AS chk FROM cves").all().map((r) => [r.id, r.kev ? 0 : r.chk ? 1 : -1]));
   const groups = new Map();

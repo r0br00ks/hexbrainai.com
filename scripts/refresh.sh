@@ -14,7 +14,7 @@ fetch H1_API_USERNAME "$H1_API_USERNAME_SECRET_ID"
 fetch H1_API_TOKEN "$H1_API_TOKEN_SECRET_ID"
 echo "== backup"; node scripts/backup.mjs || echo "!! backup failed"
 if [ "$mode" = seed ]; then steps="import payloads cves cvenow subdomains logos|--max|500 details|--max|20000 index"
-else steps="import details|--max|3000 index payloads cves cvenow subdomains logos|--max|500"; fi
+else steps="import details|--max|3000 index payloads cvenow cves subdomains logos|--max|500"; fi
 # With Hacker API credentials, also read every report disclosed in the last 3 days (a margin for a missed night)
 # before the write-ups are fetched. Without them the step is left out, since list stops with an error.
 if [ -n "$H1_API_USERNAME" ] && [ -n "$H1_API_TOKEN" ]; then steps="import list|--days|3|--max|2000 ${steps#import }"
