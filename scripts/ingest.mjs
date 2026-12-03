@@ -296,6 +296,7 @@ function walk(dir) { return readdirSync(dir).flatMap((f) => { const p = join(dir
 function importPayloads(src) {
   const dir = src || join(root, "data", "sources", "PayloadsAllTheThings");
   if (!existsSync(dir)) { mkdirSync(dirname(dir), { recursive: true }); execFileSync("git", ["clone", "--depth", "1", PATT + ".git", dir], { stdio: "inherit" }); }
+  else try { execFileSync("git", ["-C", dir, "pull", "-q", "--depth", "1"], { stdio: "ignore" }); } catch { console.log("Could not update PayloadsAllTheThings; using the copy on disk."); }
   const ins = db.prepare("INSERT INTO techniques (source, topic, class_id, path, text, url) VALUES ('PayloadsAllTheThings',?,?,?,?,?)");
   let n = 0; const topics = new Set();
   db.exec("BEGIN; DELETE FROM techniques WHERE source = 'PayloadsAllTheThings';");
