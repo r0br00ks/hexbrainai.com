@@ -228,9 +228,13 @@ async function importCsv(src) {
   console.log(`Done. ${n} reports listed from the open dataset.`);
 }
 
-// Saves a small logo for the programs with the most reports into public/logos.
+// Saves a small logo for the programs with the most reports. The logos shipped with the code are in public/logos;
+// new ones go next to the database (data/logos, on the volume) and are served by /api/logo, because anything written
+// into the image is lost on the next deploy. A logo whose file has gone missing is fetched again.
+const LOGO_ROUTE = "/api/logo/";
+const logoPath = (f) => f?.startsWith(LOGO_ROUTE) ? join(dirname(dbPath), "logos", f.slice(LOGO_ROUTE.length)) : f ? join(root, "public", f) : null;
 async function logos() {
-  const max = Number(arg("max", 60)), dir = join(root, "public", "logos");
+  const max = Number(arg("max", 60)), dir = join(dirname(dbPath), "logos");
   mkdirSync(dir, { recursive: true });
   const top = db.prepare(`SELECT COALESCE(program_name, program) name, COUNT(*) n FROM reports
     WHERE COALESCE(program_name, program) IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT ?`).all(max);
@@ -248,13 +252,13 @@ async function logos() {
       }
       p = getP.get(name);
     }
-    if (!p?.logo_url || p.logo_file) continue;
+    if (!p?.logo_url || (p.logo_file && existsSync(logoPath(p.logo_file)))) continue;
     const res = await fetch(p.logo_url, { headers: { "User-Agent": UA } });
     if (!res.ok) { console.log(`no logo for ${name} (${res.status})`); continue; }
     const type = res.headers.get("content-type") || "", ext = type.includes("png") ? "png" : type.includes("svg") ? "svg" : type.includes("gif") ? "gif" : type.includes("webp") ? "webp" : "jpg";
     const file = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "." + ext;
     writeFileSync(join(dir, file), Buffer.from(await res.arrayBuffer()));
-    db.prepare("UPDATE programs SET logo_file = ? WHERE name = ?").run("/logos/" + file, name);
+    db.prepare("UPDATE programs SET logo_file = ? WHERE name = ?").run(LOGO_ROUTE + file, name);
     saved++;
     await sleep(200);
   }
