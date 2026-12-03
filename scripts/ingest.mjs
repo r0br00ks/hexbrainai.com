@@ -253,8 +253,20 @@ async function logos() {
       p = getP.get(name);
     }
     if (!p?.logo_url || (p.logo_file && existsSync(logoPath(p.logo_file)))) continue;
-    const res = await fetch(p.logo_url, { headers: { "User-Agent": UA } });
-    if (!res.ok) { console.log(`no logo for ${name} (${res.status})`); continue; }
+    let res = await fetch(p.logo_url, { headers: { "User-Agent": UA } });
+    if (!res.ok) {
+      // HackerOne's picture links are signed and expire. Read one of the program's reports again for a fresh link.
+      const [one] = db.prepare(`SELECT id FROM reports WHERE COALESCE(program_name, program) = ? AND COALESCE(detail_status, 200) = 200 ORDER BY id DESC LIMIT 1`).all(name);
+      const d = one ? await fetchDetail(one.id) : null;
+      if (d?.status === 403 || d?.status === 429) { console.error(`HackerOne answered ${d.status}. Stopping.`); return; }
+      if (d?.status === 200) { saveProgram(d.j, name); p = getP.get(name); res = await fetch(p.logo_url, { headers: { "User-Agent": UA } }); }
+      await sleep(700);
+    }
+    if (!res.ok) {
+      console.log(`no logo for ${name} (${res.status})`);
+      if (p.logo_file) db.prepare("UPDATE programs SET logo_file = NULL WHERE name = ?").run(name); // its file is gone: show the initial, not a broken image
+      continue;
+    }
     const type = res.headers.get("content-type") || "", ext = type.includes("png") ? "png" : type.includes("svg") ? "svg" : type.includes("gif") ? "gif" : type.includes("webp") ? "webp" : "jpg";
     const file = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "." + ext;
     writeFileSync(join(dir, file), Buffer.from(await res.arrayBuffer()));
